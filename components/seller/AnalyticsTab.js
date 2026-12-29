@@ -39,7 +39,7 @@ export default function AnalyticsTab({ products, items }) {
         <div className="flex flex-wrap items-center gap-2">
           <b className="mr-auto">Sales</b>
           {["daily", "weekly", "monthly"].map((m) => (
-            <button key={m} onClick={() => setMode(m)} className={`${btn2} ${mode === m ? "bg-orange-700 text-white" : ""}`}>{m}</button>
+            <button key={m} onClick={() => setMode(m)} className={`${btn2} ${mode === m ? "bg-teal-700 text-white" : ""}`}>{m}</button>
           ))}
         </div>
         <div className="mt-3"><BarChart labels={cfg[0].map(cfg[2])} values={values} /></div>

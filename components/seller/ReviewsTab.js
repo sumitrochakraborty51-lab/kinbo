@@ -55,7 +55,7 @@ export default function ReviewsTab({ user }) {
       </div>
       <div className="flex flex-wrap gap-2">
         {[["all", "All"], ["pos", "Positive"], ["mid", "Neutral"], ["neg", "Negative"]].map(([k, l]) => (
-          <button key={k} onClick={() => setFilter(k)} className={`rounded-lg px-4 py-2 border ${filter === k ? "bg-orange-700 text-white" : "bg-white"}`}>{l}</button>
+          <button key={k} onClick={() => setFilter(k)} className={`rounded-lg px-4 py-2 border ${filter === k ? "bg-teal-700 text-white" : "bg-white"}`}>{l}</button>
         ))}
       </div>
       {msg && <p className="text-sm text-green-800">{msg}</p>}

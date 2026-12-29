@@ -1,8 +1,8 @@
 export const LOW = 5;
 export const box = "bg-white rounded-xl p-4";
 export const inp = "border rounded p-2";
-export const btn = "bg-orange-700 text-white rounded-lg px-4 py-2 disabled:opacity-50";
-export const btn2 = "border border-orange-700 text-orange-700 rounded-lg px-3 py-1 text-sm";
+export const btn = "bg-teal-700 text-white rounded-lg px-4 py-2 disabled:opacity-50";
+export const btn2 = "border border-teal-700 text-teal-700 rounded-lg px-3 py-1 text-sm";
 export const money = (n) => `৳${Math.round(Number(n) || 0).toLocaleString("en-US")}`;
 
 export const day = (d) => new Date(d).toISOString().slice(0, 10);
@@ -43,7 +43,7 @@ export function portions(items) {
   });
 }
 
-export function Stat({ label, value, tone = "text-orange-700" }) {
+export function Stat({ label, value, tone = "text-teal-700" }) {
   return (
     <div className={box}>
       <div className="text-sm text-gray-600">{label}</div>
@@ -59,7 +59,7 @@ export function BarChart({ labels, values }) {
       {values.map((v, i) => (
         <div key={i} className="flex-1 flex flex-col items-center justify-end h-full min-w-0">
           <span className="text-[10px] text-gray-600">{v ? money(v) : ""}</span>
-          <div className="w-full bg-orange-700 rounded-t" style={{ height: `${(v / mx) * 75}%` }} />
+          <div className="w-full bg-teal-700 rounded-t" style={{ height: `${(v / mx) * 75}%` }} />
           <span className="text-[10px] mt-1 truncate max-w-full">{labels[i]}</span>
         </div>
       ))}

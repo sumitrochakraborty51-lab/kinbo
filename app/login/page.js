@@ -25,7 +25,7 @@ export default function Login() {
       <input className="border rounded p-2 w-full" type="password" placeholder="Password" required
         value={password} onChange={(e) => setPassword(e.target.value)} />
       {msg && <p className="text-red-700 text-sm">{msg}</p>}
-      <button className="bg-orange-700 text-white rounded-lg py-2 w-full">Login</button>
+      <button className="bg-teal-700 text-white rounded-lg py-2 w-full">Login</button>
     </form>
   );
 }

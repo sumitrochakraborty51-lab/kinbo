@@ -1,66 +1,195 @@
 "use client";
+
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useApp } from "@/lib/AppContext";
 
-const STATUSES = ["Placed", "Confirmed", "Shipped", "Out for delivery", "Delivered", "Cancelled"];
-const PAY = ["Unpaid", "Pending verification", "Paid", "Failed", "Paid (demo)"];
+const STATUSES = [
+  "Placed",
+  "Confirmed",
+  "Shipped",
+  "Out for delivery",
+  "Delivered",
+  "Cancelled",
+];
 
-export default function OrderManager({ owner = false }) {
+const money = (value) =>
+  `৳${Number(value || 0).toLocaleString("en-BD")}`;
+
+export default function OrderManager() {
+  const { profile } = useApp();
+
   const [orders, setOrders] = useState(null);
-  const [msg, setMsg] = useState("");
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const [error, setError] = useState("");
 
-  const load = () =>
-    supabase.from("orders").select("*, order_items(*)")
+  useEffect(() => {
+    if (profile?.role !== "owner") return;
+
+    supabase
+      .from("orders")
+      .select("*, order_items(*)")
       .order("created_at", { ascending: false })
-      .then(({ data }) => setOrders(data || []));
+      .then(({ data, error }) => {
+        setError(error?.message || "");
+        setOrders(data || []);
+      });
+  }, [profile?.role]);
 
-  useEffect(() => { load(); }, []);
+  if (profile?.role !== "owner") {
+    return <p>This page is reserved for marketplace owners.</p>;
+  }
 
-  const run = async (fn, args) => {
-    const { error } = await supabase.rpc(fn, args);
-    setMsg(error ? error.message : "");
-    load();
-  };
+  if (!orders) {
+    return <p>Loading marketplace orders…</p>;
+  }
 
-  if (!orders) return <p>Loading…</p>;
-  if (orders.length === 0) return <p>No orders yet.</p>;
+  const filtered = orders.filter((order) => {
+    const text = [
+      order.id,
+      order.customer_name,
+      order.marketplace_shop_name,
+      ...(order.order_items || []).map((item) => item.name),
+    ]
+      .join(" ")
+      .toLowerCase();
+
+    return (
+      text.includes(query.toLowerCase()) &&
+      (!status || order.status === status)
+    );
+  });
 
   return (
-    <div className="space-y-3">
-      {msg && <p className="text-red-700 text-sm">{msg}</p>}
-      {orders.map((o) => (
-        <div key={o.id} className="bg-white border rounded-xl p-4 space-y-2">
-          <div className="flex flex-wrap justify-between gap-2 text-sm">
-            <b>#{o.id.slice(0, 8)} · {o.customer_name || "Customer"}</b>
-            <span>{new Date(o.created_at).toLocaleDateString()}</span>
-          </div>
-          <div className="text-sm text-gray-700">{o.phone} · {o.address}</div>
-          {o.order_items.map((i) => (
-            <div key={i.id} className="flex justify-between text-sm">
-              <span>{i.name} × {i.qty}</span><span>৳{i.price * i.qty}</span>
-            </div>
+    <div className="space-y-4">
+      <div className="bg-white border rounded-xl p-4 flex flex-wrap gap-3">
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search order, shop, customer or product"
+          className="flex-1 min-w-[200px] border rounded-lg p-3"
+        />
+
+        <select
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          className="border rounded-lg p-3"
+        >
+          <option value="">All statuses</option>
+
+          {STATUSES.map((s) => (
+            <option key={s}>{s}</option>
           ))}
-          <div className="text-sm text-gray-700">
-            {o.payment_method} · {o.payment_status}{o.transaction_id ? ` · TrxID ${o.transaction_id}` : ""}
-            {o.discount > 0 ? ` · coupon ${o.coupon_code} −৳${o.discount}` : ""}
-            {o.family_discount > 0 ? ` · family card −৳${o.family_discount}` : ""}
+        </select>
+      </div>
+
+      {error && (
+        <p
+          role="alert"
+          className="bg-red-50 text-red-700 rounded-lg p-4"
+        >
+          {error}
+        </p>
+      )}
+
+      <p className="text-sm text-slate-500">
+        {filtered.length} matching orders
+      </p>
+
+      {!error && filtered.length === 0 && (
+        <p>No orders found.</p>
+      )}
+
+      {filtered.map((order) => (
+        <article
+          key={order.id}
+          className="bg-white border rounded-xl p-5 space-y-4"
+        >
+          <div className="flex flex-wrap justify-between gap-3">
+            <div>
+              <h3 className="font-bold">
+                Order #{order.id.slice(0, 8)}
+              </h3>
+
+              <p className="text-sm text-slate-500">
+                {new Date(order.created_at).toLocaleDateString()}
+              </p>
+            </div>
+
+            <span
+              className={`h-fit rounded-full px-3 py-1 text-sm font-medium ${
+                order.status === "Cancelled"
+                  ? "bg-red-50 text-red-700"
+                  : "bg-teal-50 text-teal-800"
+              }`}
+            >
+              {order.status}
+            </span>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold">Total ৳{o.total}</span>
-            <div className="flex flex-wrap gap-2">
-              {owner && (
-                <select className="border rounded p-2" value={o.payment_status}
-                  onChange={(e) => run("set_payment_status", { p_order: o.id, p_status: e.target.value })}>
-                  {PAY.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              )}
-              <select className="border rounded p-2" value={o.status} disabled={o.status === "Cancelled"}
-                onChange={(e) => run("set_order_status", { p_order: o.id, p_status: e.target.value })}>
-                {STATUSES.map((s) => <option key={s}>{s}</option>)}
-              </select>
+
+          <div className="grid sm:grid-cols-2 gap-3 text-sm">
+            <div>
+              <p className="text-slate-500">Customer</p>
+
+              <p className="font-medium">
+                {order.customer_name || "Customer"}
+              </p>
+            </div>
+
+            <div>
+              <p className="text-slate-500">Shop</p>
+
+              <p className="font-medium">
+                {order.marketplace_shop_name ||
+                  "Historical marketplace order"}
+              </p>
             </div>
           </div>
-        </div>
+
+          {order.marketplace_cart_type === "family" && (
+            <p className="text-sm text-teal-700">
+              Family cart order
+            </p>
+          )}
+
+          <div className="border-t pt-3 space-y-2">
+            {(order.order_items || []).map((item) => (
+              <div
+                key={item.id}
+                className="flex justify-between gap-3 text-sm"
+              >
+                <div>
+                  <p>{item.name} × {item.qty}</p>
+
+                  <p className="text-xs text-slate-500">
+                    {item.status}
+                  </p>
+                </div>
+
+                <span>
+                  {money(Number(item.price) * item.qty)}
+                </span>
+              </div>
+            ))}
+          </div>
+
+          <div className="border-t pt-3 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm text-slate-500">
+                Order value
+              </p>
+
+              <p className="text-xl font-bold text-teal-700">
+                {money(order.total)}
+              </p>
+            </div>
+
+            <span className="text-sm text-slate-600">
+              {order.payment_method} · {order.payment_status}
+            </span>
+          </div>
+        </article>
       ))}
     </div>
   );

@@ -33,7 +33,7 @@ export default function Shop() {
   return (
     <div className="space-y-4">
       <div className="bg-white rounded-xl overflow-hidden">
-        {shop.banner_url ? <img src={shop.banner_url} alt="" className="w-full h-40 object-cover" /> : <div className="h-40 bg-orange-700" />}
+        {shop.banner_url ? <img src={shop.banner_url} alt="" className="w-full h-40 object-cover" /> : <div className="h-40 bg-teal-700" />}
         <div className="p-4 flex flex-wrap items-center gap-4">
           {shop.logo_url ? <img src={shop.logo_url} alt="" className="w-20 h-20 rounded-full object-cover -mt-14 border-4 border-white" />
             : <div className="w-20 h-20 rounded-full bg-gray-200 -mt-14 border-4 border-white" />}

@@ -46,7 +46,7 @@ export default function Register() {
       <input className="border rounded p-2 w-full" type="password" placeholder="Password (min 6)" required minLength={6}
         value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
       {msg && <p className="text-red-700 text-sm">{msg}</p>}
-      <button className="bg-orange-700 text-white rounded-lg py-2 w-full">Register</button>
+      <button className="bg-teal-700 text-white rounded-lg py-2 w-full">Register</button>
     </form>
   );
 }

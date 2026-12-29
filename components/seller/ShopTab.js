@@ -29,14 +29,14 @@ export default function ShopTab({ user, profile }) {
 
   return (
     <div className="space-y-4 max-w-2xl">
-      <div className={`${box} ${profile.approved ? "border-l-4 border-green-700" : "border-l-4 border-orange-700"}`}>
+      <div className={`${box} ${profile.approved ? "border-l-4 border-green-700" : "border-l-4 border-teal-700"}`}>
         <b>Approval status: {profile.approved ? "Approved" : "Pending"}</b>
         <p className="text-sm text-gray-700 mt-1">
           {profile.approved
             ? "Your shop is live. Customers can find your products."
             : "The Kinbo owner is reviewing your shop. You can edit this profile now, and add products once approved."}
         </p>
-        {profile.approved && <Link href={`/shop/${user.id}`} className="underline text-orange-700 text-sm">View my public shop page</Link>}
+        {profile.approved && <Link href={`/shop/${user.id}`} className="underline text-teal-700 text-sm">View my public shop page</Link>}
       </div>
       <div className={`${box} space-y-3`}>
         <label className="block text-sm">Shop name

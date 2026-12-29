@@ -1,139 +1,328 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { useApp } from "@/lib/AppContext";
 
-const METHODS = [
-  ["cod", "Cash on delivery", "Pay when you receive"],
-  ["bkash", "bKash", "Send money, enter TrxID"],
-  ["nagad", "Nagad", "Send money, enter TrxID"],
-  ["card", "Card (demo)", "No real charge"],
-];
-const NAMES = { cod: "Cash on delivery", bkash: "bKash", nagad: "Nagad", card: "Card (demo)" };
+const money = (value) =>
+  `৳${Number(value || 0).toLocaleString("en-BD")}`;
 
-export default function Checkout() {
-  const { user, cart, total, clearCart } = useApp();
+function Checkout() {
   const router = useRouter();
+  const params = useSearchParams();
+
+  const type =
+    params.get("type") === "family" ? "family" : "personal";
+
+  const {
+    user,
+    refreshPersonalCart,
+    refreshFamilyCart,
+  } = useApp();
+
+  const userId = user?.id;
+
+  const [quote, setQuote] = useState(null);
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
-  const [pay, setPay] = useState("cod");
-  const [trx, setTrx] = useState("");
-  const [code, setCode] = useState("");
-  const [pct, setPct] = useState(0);
-  const [applied, setApplied] = useState("");
-  const [cfg, setCfg] = useState({});
-  const [family, setFamily] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!userId) return;
+
+    setLoading(true);
+    setError("");
+    setQuote(null);
+
+    const { data, error } = await supabase.rpc(
+      "kinbo_cod_quote",
+      { p_cart: type }
+    );
+
+    if (error) {
+      setError(error.message);
+    } else {
+      setQuote(data);
+    }
+
+    setLoading(false);
+  }, [userId, type]);
 
   useEffect(() => {
-    supabase.from("site_settings").select("*").then(({ data }) => {
-      const m = {};
-      (data || []).forEach((r) => (m[r.key] = r.value));
-      setCfg(m);
-    });
-  }, []);
-  useEffect(() => {
-    if (!user) return;
-    supabase.from("family_cards").select("status").eq("user_id", user.id).maybeSingle()
-      .then(({ data }) => setFamily(data?.status === "approved"));
-  }, [user]);
-
-  if (!user)
-    return <p>Please <Link href="/login" className="underline">login</Link> to checkout.</p>;
-  if (cart.length === 0)
-    return <p>Your cart is empty. <Link href="/" className="underline">Shop now</Link></p>;
-
-  const discount = Math.round((total * pct) / 100);
-  const famPct = family ? Number(cfg.family_discount || 0) : 0;
-  const famDisc = Math.round((total * famPct) / 100);
-  const ship = total >= Number(cfg.free_delivery_over ?? Infinity) ? 0 : Number(cfg.delivery_fee || 0);
-  const grand = Math.max(total - discount - famDisc, 0) + ship;
-
-  const applyCoupon = async () => {
-    setMsg("");
-    const { data, error } = await supabase.rpc("get_coupon_percent", { p_code: code, p_subtotal: total });
-    if (error) { setPct(0); setApplied(""); return setMsg(error.message); }
-    setPct(data);
-    setApplied(code.trim().toUpperCase());
-  };
+    load();
+  }, [load]);
 
   const placeOrder = async (e) => {
     e.preventDefault();
-    setBusy(true); setMsg("");
-    const { error } = await supabase.rpc("place_order", {
-      p_items: cart.map((i) => ({ id: i.id, qty: i.qty })),
-      p_address: address,
-      p_phone: phone,
-      p_payment: NAMES[pay],
-      p_coupon: applied || null,
-      p_trx: trx || null,
-    });
-    setBusy(false);
-    if (error) return setMsg(error.message);
-    clearCart();
-    router.push("/orders");
+
+    if (busy || !quote?.groups?.length) return;
+
+    setBusy(true);
+    setError("");
+
+    const { error } = await supabase.rpc(
+      "kinbo_checkout_cod",
+      {
+        p_cart: type,
+        p_expected: quote.snapshot,
+        p_expected_total: quote.total,
+        p_address:
+          type === "family" ? quote.address : address.trim(),
+        p_phone: phone.trim(),
+      }
+    );
+
+    if (error) {
+      setError(error.message);
+      setBusy(false);
+      return;
+    }
+
+    try {
+      if (type === "family") {
+        await refreshFamilyCart(true);
+      } else {
+        await refreshPersonalCart(true);
+      }
+    } finally {
+      router.replace("/orders");
+    }
   };
 
-  return (
-    <form onSubmit={placeOrder} className="grid md:grid-cols-3 gap-4">
-      <div className="md:col-span-2 space-y-4">
-        <div className="bg-white rounded-xl p-5 space-y-3">
-          <h2 className="text-lg font-bold">Delivery details</h2>
-          <input className="border rounded p-2 w-full" placeholder="Phone" required value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <textarea className="border rounded p-2 w-full" placeholder="Full delivery address" required value={address} onChange={(e) => setAddress(e.target.value)} />
+  const cartLink =
+    type === "family" ? "/cart?type=family" : "/cart";
+
+  if (!user) {
+    return <p>Please log in to continue.</p>;
+  }
+
+  if (loading) {
+    return <p>Preparing checkout…</p>;
+  }
+
+  if (!quote) {
+    return (
+      <div className="bg-white border rounded-xl p-6 space-y-4">
+        <h1 className="text-xl font-bold">Checkout</h1>
+
+        <p className="text-red-700">{error}</p>
+
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href={cartLink}
+            className="border rounded-lg px-4 py-2"
+          >
+            Back to cart
+          </Link>
+
+          <button
+            onClick={load}
+            className="bg-teal-700 text-white rounded-lg px-4 py-2"
+          >
+            Refresh checkout
+          </button>
         </div>
-        <div className="bg-white rounded-xl p-5 space-y-3">
-          <h2 className="text-lg font-bold">Payment method</h2>
-          <div className="grid grid-cols-2 gap-3">
-            {METHODS.map(([k, name, hint]) => (
-              <button type="button" key={k} onClick={() => setPay(k)}
-                className={`text-left border rounded-lg p-3 ${pay === k ? "border-orange-700 bg-orange-50 border-2" : ""}`}>
-                <b>{name}</b><div className="text-xs text-gray-600">{hint}</div>
-              </button>
-            ))}
-          </div>
-          {(pay === "bkash" || pay === "nagad") && (
-            <div className="bg-gray-50 rounded-lg p-3 space-y-2">
-              <p className="text-sm">
-                Send <b>৳{grand}</b> to <b>{cfg[`${pay}_number`] || "the shop number"}</b> using {NAMES[pay]} (Send Money), then enter the transaction ID below. We confirm your payment before shipping.
-              </p>
-              <input className="border rounded p-2 w-full" placeholder="Transaction ID (TrxID)" required value={trx} onChange={(e) => setTrx(e.target.value)} />
-            </div>
-          )}
-          {pay === "card" && (
-            <div className="bg-gray-50 rounded-lg p-3 space-y-2">
-              <p className="text-sm text-gray-600">Demo only. No real charge. Use any numbers.</p>
-              <input className="border rounded p-2 w-full" placeholder="Card number" required />
-              <div className="flex gap-2">
-                <input className="border rounded p-2 w-full" placeholder="MM/YY" required />
-                <input className="border rounded p-2 w-full" placeholder="CVV" required />
+      </div>
+    );
+  }
+
+  if (!quote.groups.length) {
+    return (
+      <div className="bg-white border rounded-xl p-8 text-center">
+        <h1 className="text-xl font-bold">Your cart is empty</h1>
+
+        <Link
+          href="/"
+          className="inline-block mt-4 text-teal-700 underline"
+        >
+          Continue shopping
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <Link
+        href={cartLink}
+        className="text-sm text-teal-700 hover:underline"
+      >
+        ← Back to cart
+      </Link>
+
+      <h1 className="text-2xl font-bold">
+        {type === "family" ? "Family checkout" : "Checkout"}
+      </h1>
+
+      <form
+        onSubmit={placeOrder}
+        className="grid lg:grid-cols-3 gap-5 items-start"
+      >
+        <div className="lg:col-span-2 space-y-5">
+          <section className="bg-white border rounded-xl p-5 space-y-4">
+            <h2 className="text-lg font-bold">
+              Delivery details
+            </h2>
+
+            <label className="block space-y-2">
+              <span className="text-sm font-medium">
+                Phone number
+              </span>
+
+              <input
+                type="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="01XXXXXXXXX"
+                className="w-full border rounded-lg p-3"
+              />
+            </label>
+
+            <label className="block space-y-2">
+              <span className="text-sm font-medium">
+                {type === "family"
+                  ? "Family delivery address"
+                  : "Delivery address"}
+              </span>
+
+              <textarea
+                required
+                rows={3}
+                value={
+                  type === "family"
+                    ? quote.address || ""
+                    : address
+                }
+                readOnly={type === "family"}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Full delivery address"
+                className={`w-full border rounded-lg p-3 ${
+                  type === "family" ? "bg-slate-50" : ""
+                }`}
+              />
+            </label>
+          </section>
+
+          <section className="bg-white border rounded-xl p-5 space-y-3">
+            <h2 className="text-lg font-bold">Payment method</h2>
+
+            <div className="flex items-center gap-3 border border-teal-600 bg-teal-50 rounded-xl p-4">
+              <span
+                aria-hidden="true"
+                className="w-5 h-5 rounded-full border-[6px] border-teal-700 bg-white"
+              />
+
+              <div>
+                <p className="font-semibold text-teal-800">
+                  Cash on delivery
+                </p>
+
+                <p className="text-sm text-slate-600">
+                  Pay each seller when their order is delivered.
+                </p>
               </div>
             </div>
+          </section>
+
+          {quote.groups.map((group) => (
+            <section
+              key={group.seller_id}
+              className="bg-white border rounded-xl p-5 space-y-3"
+            >
+              <h2 className="font-bold">
+                {group.shop_name}
+              </h2>
+
+              {group.items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex justify-between gap-4 text-sm"
+                >
+                  <span>
+                    {item.name} × {item.qty}
+                  </span>
+
+                  <span className="font-medium whitespace-nowrap">
+                    {money(Number(item.price) * item.qty)}
+                  </span>
+                </div>
+              ))}
+
+              <div className="flex justify-between border-t pt-3 font-semibold">
+                <span>Order total</span>
+                <span>{money(group.total)}</span>
+              </div>
+            </section>
+          ))}
+        </div>
+
+        <aside className="bg-white border rounded-xl p-5 space-y-4 lg:sticky lg:top-4">
+          <h2 className="text-lg font-bold">Order summary</h2>
+
+          <div className="space-y-2 text-sm">
+            <div className="flex justify-between">
+              <span>Orders</span>
+              <span>{quote.groups.length}</span>
+            </div>
+
+            <div className="flex justify-between">
+              <span>Subtotal</span>
+              <span>{money(quote.total)}</span>
+            </div>
+
+            <div className="flex justify-between">
+              <span>Delivery</span>
+              <span>Free</span>
+            </div>
+          </div>
+
+          <div className="border-t pt-4 flex justify-between items-center font-bold">
+            <span>Total</span>
+            <span className="text-2xl text-teal-700">
+              {money(quote.total)}
+            </span>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="bg-red-50 text-red-700 rounded-lg p-3 text-sm"
+            >
+              {error}
+            </div>
           )}
-        </div>
-      </div>
-      <div className="bg-white rounded-xl p-5 space-y-3 h-fit">
-        <h2 className="text-lg font-bold">Order summary</h2>
-        <div className="flex gap-2">
-          <input className="border rounded p-2 w-full" placeholder="Coupon code" value={code} onChange={(e) => setCode(e.target.value)} />
-          <button type="button" onClick={applyCoupon} className="border border-orange-700 text-orange-700 rounded-lg px-3">Apply</button>
-        </div>
-        {applied && <p className="text-sm text-green-800">Coupon {applied}: {pct}% off</p>}
-        <div className="space-y-1 text-sm">
-          <div className="flex justify-between"><span>Subtotal</span><span>৳{total}</span></div>
-          {discount > 0 && <div className="flex justify-between text-green-800"><span>Coupon</span><span>−৳{discount}</span></div>}
-          {famDisc > 0 && <div className="flex justify-between text-green-800"><span>Family card ({famPct}%)</span><span>−৳{famDisc}</span></div>}
-          <div className="flex justify-between"><span>Delivery</span><span>{ship === 0 ? "Free" : `৳${ship}`}</span></div>
-          <div className="flex justify-between text-lg font-bold border-t pt-2"><span>Total</span><span className="text-orange-700">৳{grand}</span></div>
-        </div>
-        {msg && <p className="text-red-700 text-sm">{msg}</p>}
-        <button disabled={busy} className="bg-orange-700 text-white rounded-lg py-3 w-full font-semibold disabled:opacity-50">
-          {busy ? "Placing…" : "Place order"}
-        </button>
-      </div>
-    </form>
+
+          <button
+            disabled={busy}
+            type="submit"
+            className="w-full bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white font-semibold rounded-lg py-3"
+          >
+            {busy ? "Placing orders…" : "Place order"}
+          </button>
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={load}
+            className="w-full text-sm text-teal-700 hover:underline"
+          >
+            Refresh checkout
+          </button>
+        </aside>
+      </form>
+    </div>
+  );
+}
+
+export default function Page() {
+  return (
+    <Suspense fallback={<p>Preparing checkout…</p>}>
+      <Checkout />
+    </Suspense>
   );
 }
