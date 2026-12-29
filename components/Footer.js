@@ -2,31 +2,64 @@ import Link from "next/link";
 
 export default function Footer() {
   return (
-    <footer className="bg-gray-900 text-gray-300 mt-10">
+    <footer className="bg-teal-950 text-teal-100 mt-10">
+
       <div className="max-w-6xl mx-auto px-4 py-10 grid grid-cols-2 md:grid-cols-4 gap-6 text-sm">
+
         <div>
-          <div className="text-2xl font-extrabold text-white">Kinbo</div>
-          <p className="mt-2">One marketplace for many trusted shops.</p>
+
+          <div className="text-2xl font-extrabold text-white">
+            Kinbo
+          </div>
+
+          <p className="mt-2">
+            One marketplace for many trusted shops.
+          </p>
+
         </div>
-        <div className="space-y-1">
-          <b className="text-white">Customer care</b>
-          <div>Help centre</div>
-          <div>Returns and refunds</div>
-          <div><Link href="/orders" className="underline">Track my order</Link></div>
+
+        <div className="space-y-2">
+
+          <b className="text-white">Shopping</b>
+
+          <Link href="/" className="block hover:underline">
+            Browse products
+          </Link>
+
+          <Link href="/orders" className="block hover:underline">
+            My orders
+          </Link>
+
         </div>
-        <div className="space-y-1">
+
+        <div className="space-y-2">
+
           <b className="text-white">Sell on Kinbo</b>
-          <div><Link href="/register" className="underline">Open your shop</Link></div>
-          <div>Seller guide</div>
+
+          <Link href="/register" className="block hover:underline">
+            Open your shop
+          </Link>
+
         </div>
-        <div className="space-y-1">
-          <b className="text-white">Payment methods</b>
-          <div>Cash on delivery</div>
-          <div>bKash · Nagad</div>
-          <div>Card (demo)</div>
+
+        <div className="space-y-2">
+
+          <b className="text-white">Payment method</b>
+
+          <p>Cash on delivery</p>
+
+          <p className="text-xs text-teal-200">
+            Pay the seller when your order is delivered.
+          </p>
+
         </div>
+
       </div>
-      <div className="border-t border-gray-700 text-center text-xs py-4">© 2026 Kinbo. All rights reserved.</div>
+
+      <div className="border-t border-teal-800 text-center text-xs py-4">
+        © 2026 Kinbo. All rights reserved.
+      </div>
+
     </footer>
   );
 }

@@ -1,162 +1,414 @@
 "use client";
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+
+import {
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
+
+import {
+  useParams,
+  useRouter,
+} from "next/navigation";
+
 import Link from "next/link";
+
 import { supabase } from "@/lib/supabase";
 import { useApp } from "@/lib/AppContext";
+
 import Stars from "@/components/Stars";
+import CartActions from "@/components/CartActions";
 
 export default function ProductDetail() {
   const { id } = useParams();
   const router = useRouter();
-  const { addToCart, user, profile, wishlist, toggleWishlist } = useApp();
-  const [p, setP] = useState(null);
-  const [imgs, setImgs] = useState([]);
+
+  const {
+    user,
+    profile,
+    wishlist,
+    toggleWishlist,
+  } = useApp();
+
+  const [product, setProduct] = useState(null);
+  const [images, setImages] = useState([]);
   const [reviews, setReviews] = useState([]);
-  const [qty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
-  const [active, setActive] = useState(0);
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
-  const [msg, setMsg] = useState("");
   const [shop, setShop] = useState(null);
 
-  const loadReviews = () =>
-    supabase.from("reviews").select("*").eq("product_id", id)
-      .order("created_at", { ascending: false }).then(({ data }) => setReviews(data || []));
+  const [qty, setQty] = useState(1);
+  const [active, setActive] = useState(0);
 
-  useEffect(() => {
-    supabase.from("products").select("*").eq("id", id).single().then(({ data }) => {
-      setP(data);
-      if (data?.seller_id) {
-        supabase.from("shops").select("*").eq("id", data.seller_id).maybeSingle()
-          .then(({ data: s }) => setShop(s));
-      }
-    });
-    supabase.from("product_images").select("*").eq("product_id", id).order("position")
-      .then(({ data }) => setImgs((data || []).map((i) => i.url)));
-    loadReviews();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [message, setMessage] = useState("");
+
+  const loadReviews = useCallback(async () => {
+    const { data } = await supabase
+      .from("reviews")
+      .select("*")
+      .eq("product_id", id)
+      .order("created_at", { ascending: false });
+
+    setReviews(data || []);
   }, [id]);
 
-  if (!p) return <p>Loading…</p>;
+  useEffect(() => {
+    let alive = true;
 
-  const blocked = profile?.role === "seller";
-  const gallery = imgs.length ? imgs : p.image_url ? [p.image_url] : [];
-  const avg = reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0;
-  const saved = wishlist.includes(p.id);
+    setLoading(true);
+    setError("");
+    setProduct(null);
+    setShop(null);
+    setImages([]);
+    setQty(1);
+    setActive(0);
+
+    supabase
+      .from("products")
+      .select("*")
+      .eq("id", id)
+      .eq("active", true)
+      .single()
+      .then(async ({ data, error }) => {
+        if (!alive) return;
+
+        if (error || !data) {
+          setError("This product is unavailable.");
+          setLoading(false);
+          return;
+        }
+
+        setProduct(data);
+        setLoading(false);
+
+        if (data.seller_id) {
+          const result = await supabase
+            .from("shops")
+            .select("*")
+            .eq("id", data.seller_id)
+            .maybeSingle();
+
+          if (alive) setShop(result.data);
+        }
+      });
+
+    supabase
+      .from("product_images")
+      .select("*")
+      .eq("product_id", id)
+      .order("position")
+      .then(({ data }) => {
+        if (alive) {
+          setImages((data || []).map((item) => item.url));
+        }
+      });
+
+    loadReviews();
+
+    return () => {
+      alive = false;
+    };
+  }, [id, loadReviews]);
+
+  if (loading) return <p>Loading product...</p>;
+
+  if (error || !product) {
+    return (
+      <div className="text-center space-y-4 py-16">
+        <h1 className="text-xl font-bold">
+          Product unavailable
+        </h1>
+
+        <Link href="/" className="text-teal-700 underline">
+          Continue shopping
+        </Link>
+      </div>
+    );
+  }
+
+  const gallery = images.length
+    ? images
+    : product.image_url
+      ? [product.image_url]
+      : [];
+
+  const avg = reviews.length
+    ? reviews.reduce((sum, review) => sum + review.rating, 0)
+      / reviews.length
+    : 0;
+
+  const saved = wishlist.includes(product.id);
+
+  const discount =
+    Number(product.old_price) > Number(product.price)
+      ? Math.round(
+          (1 - Number(product.price) / Number(product.old_price)) * 100
+        )
+      : 0;
+
+  const canReview = profile?.role === "customer";
 
   const submitReview = async (e) => {
     e.preventDefault();
-    setMsg("");
-    const { error } = await supabase.from("reviews").insert({
-      product_id: id, user_id: user.id,
-      reviewer_name: profile?.full_name || "Customer", rating, comment,
-    });
-    if (error)
-      return setMsg(
+    setMessage("");
+
+    if (!user || !canReview) return;
+
+    const { error } = await supabase
+      .from("reviews")
+      .insert({
+        product_id: id,
+        user_id: user.id,
+        reviewer_name: profile.full_name || "Customer",
+        rating,
+        comment: comment.trim(),
+      });
+
+    if (error) {
+      setMessage(
         error.code === "23505"
           ? "You already reviewed this product."
-          : "Only customers who bought this product can review it."
+          : "Only eligible customers can review this product."
       );
+
+      return;
+    }
+
     setComment("");
-    setMsg("Thanks for your review!");
+    setMessage("Thanks for your review!");
     loadReviews();
   };
 
   return (
     <div className="space-y-6">
-      <div className="grid md:grid-cols-2 gap-8 bg-white rounded-xl p-5">
+
+      <div className="grid md:grid-cols-2 gap-8 bg-white rounded-2xl border p-5">
+
         <div className="space-y-3">
+
           {gallery.length ? (
-            <img src={gallery[active]} alt={p.name} className="w-full rounded-xl object-cover max-h-[460px]" />
+            <img
+              src={gallery[active]}
+              alt={product.name}
+              className="w-full h-80 md:h-96 object-contain rounded-xl bg-slate-50"
+            />
           ) : (
-            <div className="h-80 bg-gray-100 rounded-xl" />
+            <div className="h-80 bg-slate-100 rounded-xl" />
           )}
+
           {gallery.length > 1 && (
             <div className="flex gap-2 flex-wrap">
-              {gallery.map((u, i) => (
-                <img key={u} src={u} alt="" onClick={() => setActive(i)}
-                  className={`w-16 h-16 object-cover rounded cursor-pointer border-2 ${i === active ? "border-orange-700" : "border-transparent"}`} />
+
+              {gallery.map((url, index) => (
+                <button
+                  key={`${url}-${index}`}
+                  onClick={() => setActive(index)}
+                  className={`rounded-lg border-2 ${
+                    index === active
+                      ? "border-teal-600"
+                      : "border-transparent"
+                  }`}
+                >
+                  <img
+                    src={url}
+                    alt={`Product image ${index + 1}`}
+                    className="w-16 h-16 object-contain"
+                  />
+                </button>
               ))}
+
             </div>
           )}
+
         </div>
+
+
         <div className="space-y-4">
-          <h1 className="text-3xl font-bold">{p.name}</h1>
+
+          <h1 className="text-3xl font-bold">
+            {product.name}
+          </h1>
+
           <Stars value={avg} count={reviews.length} />
+
           {shop && (
-            <div className="text-sm">
-              Sold by <Link href={`/shop/${shop.id}`} className="text-orange-700 underline font-medium">{shop.shop_name}</Link>
-            </div>
+            <p className="text-sm">
+              Sold by{" "}
+              <Link
+                href={`/shop/${shop.id}`}
+                className="text-teal-700 font-semibold underline"
+              >
+                {shop.shop_name}
+              </Link>
+            </p>
           )}
+
           <div className="flex items-center gap-3">
-            <span className="text-3xl font-bold text-orange-700">৳{p.price}</span>
-            {p.old_price > p.price && (
+
+            <span className="text-3xl font-bold text-teal-700">
+              ৳{Number(product.price).toLocaleString("en-BD")}
+            </span>
+
+            {discount > 0 && (
               <>
-                <span className="line-through text-gray-500">৳{p.old_price}</span>
-                <span className="bg-orange-700 text-white text-sm font-bold px-2 py-1 rounded">
-                  -{Math.round((1 - p.price / p.old_price) * 100)}%
+                <span className="line-through text-slate-500">
+                  ৳{product.old_price}
+                </span>
+
+                <span className="bg-teal-100 text-teal-800 text-sm rounded-lg px-2 py-1">
+                  -{discount}%
                 </span>
               </>
             )}
+
           </div>
-          <p className="text-gray-700">{p.description}</p>
-          <p className="text-sm">{p.stock > 0 ? `${p.stock} in stock` : "Out of stock"}</p>
-          {blocked && <p className="text-sm text-orange-800">Shop owner accounts cannot buy. Use a customer account.</p>}
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center border rounded">
-              <button className="px-3 py-2" onClick={() => setQty(Math.max(1, qty - 1))}>−</button>
-              <span className="px-3">{qty}</span>
-              <button className="px-3 py-2" onClick={() => setQty(Math.min(p.stock, qty + 1))}>+</button>
-            </div>
+
+          <p className="text-slate-700 whitespace-pre-wrap">
+            {product.description}
+          </p>
+
+          <p className="text-sm text-slate-600">
+            {product.stock > 0
+              ? `${product.stock} in stock`
+              : "Out of stock"}
+          </p>
+
+          <div className="inline-flex items-center border rounded-lg">
+
             <button
-              disabled={p.stock < 1 || blocked}
-              onClick={() => { addToCart(p, qty); setAdded(true); }}
-              className="bg-orange-700 text-white rounded-lg px-6 py-2 disabled:opacity-50"
+              type="button"
+              disabled={qty <= 1}
+              className="px-4 py-2 disabled:opacity-40"
+              onClick={() => setQty(Math.max(1, qty - 1))}
             >
-              Add to cart
+              −
             </button>
-            {!blocked && (
-              <button
-                onClick={() => (user ? toggleWishlist(p.id) : router.push("/login"))}
-                className="border border-orange-700 text-orange-700 rounded-lg px-4 py-2"
-              >
-                {saved ? "♥ Saved" : "♡ Save to wishlist"}
-              </button>
-            )}
+
+            <span className="px-3">{qty}</span>
+
+            <button
+              type="button"
+              disabled={qty >= product.stock}
+              className="px-4 py-2 disabled:opacity-40"
+              onClick={() =>
+                setQty(Math.min(product.stock, qty + 1))
+              }
+            >
+              +
+            </button>
+
           </div>
-          {added && <p className="text-green-800">Added. <Link href="/cart" className="underline">Go to cart</Link></p>}
+
+          <CartActions product={product} qty={qty} />
+
+          <button
+            type="button"
+            onClick={() =>
+              user
+                ? toggleWishlist(product.id)
+                : router.push("/login")
+            }
+            className="border border-teal-600 text-teal-700 rounded-lg px-4 py-2"
+          >
+            {saved ? "♥ Saved to wishlist" : "♡ Save to wishlist"}
+          </button>
+
         </div>
+
       </div>
 
-      <div className="space-y-4">
-        <h2 className="text-2xl font-bold">Ratings &amp; reviews</h2>
-        {user && !blocked && (
-          <form onSubmit={submitReview} className="bg-white rounded-xl p-4 space-y-3 max-w-xl">
+
+      <section className="space-y-4">
+
+        <h2 className="text-2xl font-bold">
+          Ratings &amp; reviews
+        </h2>
+
+        {canReview && (
+          <form
+            onSubmit={submitReview}
+            className="bg-white rounded-xl border p-4 space-y-3 max-w-xl"
+          >
+
             <b>Write a review</b>
-            <select className="border rounded p-2" value={rating} onChange={(e) => setRating(Number(e.target.value))}>
-              {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} ★</option>)}
+
+            <select
+              className="border rounded-lg p-2"
+              value={rating}
+              onChange={(e) => setRating(Number(e.target.value))}
+            >
+              {[5, 4, 3, 2, 1].map((value) => (
+                <option key={value} value={value}>
+                  {value} ★
+                </option>
+              ))}
             </select>
-            <textarea className="border rounded p-2 w-full" placeholder="Your review" value={comment} onChange={(e) => setComment(e.target.value)} />
-            {msg && <p className="text-sm text-green-800">{msg}</p>}
-            <button className="bg-orange-700 text-white rounded-lg px-4 py-2">Submit review</button>
+
+            <textarea
+              className="border rounded-lg p-3 w-full"
+              placeholder="Your review"
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              required
+            />
+
+            {message && (
+              <p className="text-sm">{message}</p>
+            )}
+
+            <button className="bg-teal-700 text-white rounded-lg px-4 py-2">
+              Submit review
+            </button>
+
           </form>
         )}
-        {reviews.length === 0 && <p className="text-gray-600">No reviews yet.</p>}
-        {reviews.map((r) => (
-          <div key={r.id} className="bg-white rounded-xl p-4 space-y-1">
-            <Stars value={r.rating} />
-            <div className="font-semibold">{r.reviewer_name}</div>
-            <p className="text-gray-700">{r.comment}</p>
-            {r.seller_reply && (
-              <div className="mt-2 border-l-4 border-orange-700 bg-orange-50 p-2 rounded text-sm">
-                <div className="font-semibold text-orange-800">Seller reply</div>
-                <p className="text-gray-700">{r.seller_reply}</p>
+
+        {reviews.length === 0 && (
+          <p className="text-slate-500">
+            No reviews yet.
+          </p>
+        )}
+
+        {reviews.map((review) => (
+
+          <div
+            key={review.id}
+            className="bg-white rounded-xl border p-4 space-y-2"
+          >
+
+            <Stars value={review.rating} />
+
+            <p className="font-semibold">
+              {review.reviewer_name}
+            </p>
+
+            <p className="text-slate-700">{review.comment}</p>
+
+            {review.seller_reply && (
+
+              <div className="border-l-4 border-teal-600 bg-teal-50 rounded-r-lg p-3">
+
+                <p className="text-teal-800 text-sm font-semibold">
+                  Seller reply
+                </p>
+
+                <p className="text-sm text-slate-700">
+                  {review.seller_reply}
+                </p>
+
               </div>
+
             )}
+
           </div>
+
         ))}
-      </div>
+
+      </section>
+
     </div>
   );
 }

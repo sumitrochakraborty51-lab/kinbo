@@ -10,7 +10,7 @@ export default function InventoryTab({ products, reload }) {
   const units = products.reduce((s, p) => s + p.stock, 0);
   const low = products.filter((p) => p.stock > 0 && p.stock < LOW).length;
   const out = products.filter((p) => p.stock === 0).length;
-  const rows = [...products].sort((a, b) => a.stock - b.stock);
+  const rows = [...products].sort((a, b) => a.name.localeCompare(b.name));
 
   const setStock = async (p, n) => {
     if (Number.isNaN(n) || n < 0) return;

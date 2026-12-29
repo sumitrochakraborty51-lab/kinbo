@@ -1,18 +1,17 @@
 import "./globals.css";
 import { AppProvider } from "@/lib/AppContext";
-import Navbar from "@/components/Navbar";
-import Footer from "@/components/Footer";
+import RoleShell from "@/components/RoleShell";
 
-export const metadata = { title: "Kinbo – Online Marketplace" };
+export const metadata = {
+  title: "Kinbo – Online Marketplace",
+};
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="bg-gray-100 text-gray-900 min-h-screen flex flex-col">
+      <body className="bg-slate-50 text-slate-900 min-h-screen flex flex-col antialiased">
         <AppProvider>
-          <Navbar />
-          <main className="max-w-6xl w-full mx-auto p-4 flex-1">{children}</main>
-          <Footer />
+          <RoleShell>{children}</RoleShell>
         </AppProvider>
       </body>
     </html>

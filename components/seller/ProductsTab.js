@@ -84,7 +84,7 @@ function ImageManager({ product, userId, onChange }) {
         {imgs.map((img, i) => (
           <div key={img.id} className="w-28 space-y-1">
             <img src={img.url} alt="" className="w-28 h-28 object-cover rounded" />
-            {i === 0 ? <div className="text-xs font-bold text-orange-700">Main image</div>
+            {i === 0 ? <div className="text-xs font-bold text-teal-700">Main image</div>
               : <button type="button" className="text-xs underline" onClick={() => makeMain(img)}>Make main</button>}
             <div className="flex gap-2 text-xs">
               <label className="underline cursor-pointer">Replace

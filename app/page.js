@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import ProductCard from "@/components/ProductCard";
+import { useRouter } from "next/navigation";
+import { useApp } from "@/lib/AppContext";
 
 function Hero() {
   const [banners, setBanners] = useState([]);
@@ -21,11 +23,11 @@ function Hero() {
 
   const list = banners.length
     ? banners
-    : [{ id: 0, title: "Welcome to Kinbo", subtitle: "Shop from many trusted shops.", link: "/", color: "#c2410c" }];
+    : [{ id: 0, title: "Welcome to Kinbo", subtitle: "Shop from many trusted shops.", link: "/", color: "#0f766e" }];
   const b = list[i % list.length];
 
   return (
-    <Link href={b.link || "/"} className="block rounded-xl text-white p-8 md:p-12" style={{ background: b.color || "#c2410c" }}>
+    <Link href={b.link || "/"} className="block rounded-xl text-white p-8 md:p-12" style={{ background: b.color || "#0f766e" }}>
       <h2 className="text-3xl md:text-4xl font-extrabold">{b.title}</h2>
       <p className="mt-2 text-lg">{b.subtitle}</p>
       <div className="flex gap-2 mt-6">
@@ -38,6 +40,8 @@ function Hero() {
 }
 
 function Home() {
+  const { user } = useApp();
+  const router = useRouter();
   const params = useSearchParams();
   const q = params.get("q") || "";
   const [products, setProducts] = useState([]);
@@ -92,7 +96,7 @@ function Home() {
   }, [q, cat, min, max, rating, sort, categories]);
 
   const tops = categories.filter((c) => !c.parent_id);
-  const browsing = !q && !cat && !min && !max && !rating;
+  const browsing = !!user && !q && !cat && !min && !max && !rating;
   const pickCat = (id) => {
     setCat(String(id));
     setTimeout(() => document.getElementById("products")?.scrollIntoView({ behavior: "smooth" }), 50);
@@ -100,6 +104,37 @@ function Home() {
 
   return (
     <div className="space-y-6">
+      {!user && (
+      <form
+      key={q}
+      onSubmit={(e) => {
+      e.preventDefault();
+      const term = String(
+        new FormData(e.currentTarget).get("q") || ""
+      ).trim();
+
+      router.push(
+        term ? `/?q=${encodeURIComponent(term)}` : "/"
+      );
+      }}
+      className="flex gap-2 bg-white border rounded-xl p-3"
+      >
+    <input
+      name="q"
+      defaultValue={q}
+      placeholder="Search products..."
+      aria-label="Search products"
+      className="min-w-0 flex-1 rounded-lg border p-3"
+    />
+
+    <button
+      type="submit"
+      className="bg-teal-700 text-white rounded-lg px-5"
+    >
+      Search
+    </button>
+  </form>
+)}
       {browsing && <Hero />}
 
       {browsing && tops.length > 0 && (
@@ -108,7 +143,7 @@ function Home() {
           <div className="flex gap-4 overflow-x-auto pb-2">
             {tops.map((t) => (
               <button key={t.id} onClick={() => pickCat(t.id)} className="flex flex-col items-center gap-2 min-w-[84px]">
-                <span className="w-16 h-16 rounded-full bg-orange-100 text-orange-700 text-2xl font-bold flex items-center justify-center">
+                <span className="w-16 h-16 rounded-full bg-teal-100 text-teal-700 text-2xl font-bold flex items-center justify-center">
                   {t.name[0]}
                 </span>
                 <span className="text-sm text-center">{t.name}</span>
@@ -120,7 +155,7 @@ function Home() {
 
       {browsing && flash.length > 0 && (
         <section className="bg-white rounded-xl p-4">
-          <h2 className="text-lg font-bold mb-3 text-orange-700">⚡ Flash deals</h2>
+          <h2 className="text-lg font-bold mb-3 text-teal-700">⚡ Flash deals</h2>
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             {flash.map((p) => <ProductCard key={p.id} p={p} />)}
           </div>
